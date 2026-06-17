@@ -1,0 +1,38 @@
+# Econcierge Desk — configuración local de Supabase CLI
+project_id = "econcierge-desk"
+
+[api]
+enabled = true
+port = 54321
+schemas = ["public", "storage"]
+extra_search_path = ["public"]
+max_rows = 1000
+
+[db]
+port = 54322
+shadow_port = 54320
+major_version = 15
+
+[studio]
+enabled = true
+port = 54323
+
+[storage]
+enabled = true
+file_size_limit = "10MiB"   # fotos de reporte de daños
+
+[auth]
+enabled = true
+site_url = "http://localhost:3000"
+additional_redirect_urls = ["http://localhost:3000"]
+jwt_expiry = 3600
+enable_signup = true
+# Sesión del huésped por QR: login anónimo.
+enable_anonymous_sign_ins = true
+
+[realtime]
+enabled = true
+
+# Edge Function de escalado (alternativa a pg_cron).
+[functions.escalate-orders]
+verify_jwt = false

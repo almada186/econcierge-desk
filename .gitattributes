@@ -1,0 +1,12 @@
+# Normaliza saltos de línea a LF en el repo (evita que CRLF de Windows rompa
+# los scripts bash del CI en Ubuntu, p. ej. continuaciones de línea con `\`).
+* text=auto eol=lf
+
+# Binarios: nunca tocar saltos de línea.
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.webp binary
+*.ico binary
+*.woff binary
+*.woff2 binary

@@ -1,0 +1,91 @@
+name: CI
+
+# Se dispara en cada push y PR hacia las ramas principales.
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+    branches: [main, master]
+
+# Cancela runs anteriores de la misma rama/PR para no malgastar minutos.
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  e2e:
+    name: E2E (Supabase + Docker)
+    runs-on: ubuntu-latest
+
+    # Claves PÚBLICAS del stack de Supabase local (constantes bien conocidas del
+    # CLI, NO secretos de producción). `scripts/_env.mjs` prioriza process.env,
+    # así que la suite las toma de aquí sin necesidad de un .env.local.
+    env:
+      NEXT_PUBLIC_SUPABASE_URL: http://127.0.0.1:54321
+      NEXT_PUBLIC_SUPABASE_ANON_KEY: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZS1kZW1vIiwicm9sZSI6ImFub24iLCJleHAiOjE5ODM4MTI5OTZ9.CRXP1A7WOeoJeXxjNni43kdQwgnWNReilDMblYTn_I0
+      SUPABASE_SERVICE_ROLE_KEY: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZS1kZW1vIiwicm9sZSI6InNlcnZpY2Vfcm9sZSIsImV4cCI6MTk4MzgxMjk5Nn0.EGIM96RAZx35lJzdJsyH-qQwv8Hdp7fsn3W0YpN81IU
+      # Excluir servicios pesados que NO usa la suite E2E (en el run local ya
+      # estaban detenidos y la suite dio 5/5). Acelera el arranque del stack.
+      SUPABASE_EXCLUDE: imgproxy,edge-runtime,supavisor,studio,logflare,vector
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Configurar Node.js 20 (+ caché de npm)
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - name: Instalar dependencias (limpio)
+        run: npm ci
+
+      - name: Typecheck (falla rápido, sin Docker)
+        run: npm run typecheck
+
+      - name: Instalar Supabase CLI
+        uses: supabase/setup-cli@v1
+        with:
+          version: latest
+
+      # --- Caché de imágenes Docker de Supabase ---------------------------------
+      # Evita re-descargar ~1 GB de imágenes en cada run. Se restaura ANTES de
+      # `supabase start` (docker load) y se guarda tras el primer arranque.
+      - name: Caché de imágenes Docker de Supabase
+        id: docker-cache
+        uses: actions/cache@v4
+        with:
+          path: ~/supabase-images.tar
+          key: supabase-images-${{ runner.os }}-${{ hashFiles('supabase/config.toml') }}-v1
+
+      - name: Restaurar imágenes Docker (cache hit)
+        if: steps.docker-cache.outputs.cache-hit == 'true'
+        run: docker load -i ~/supabase-images.tar
+
+      - name: Levantar Supabase (Postgres, Auth, REST, Realtime, Storage)
+        run: supabase start -x "$SUPABASE_EXCLUDE"
+
+      - name: Guardar imágenes Docker para la caché (cache miss)
+        if: steps.docker-cache.outputs.cache-hit != 'true'
+        run: |
+          imgs=$(docker images --format '{{.Repository}}:{{.Tag}}' \
+            | grep -Ei 'supabase|postgres|kong|gotrue|realtime|storage|postgrest|inbucket|postgres-meta' \
+            | grep -v '<none>' | sort -u)
+          if [ -n "$imgs" ]; then
+            echo "Guardando imágenes:"; echo "$imgs"
+            docker save $imgs -o ~/supabase-images.tar
+          fi
+
+      - name: Reset de la base de datos (migraciones + seed)
+        run: npm run db:reset
+
+      - name: Suite E2E en vivo (Huésped → Staff → Escalado T+N)
+        run: npm run test:e2e
+
+      - name: Detener Supabase
+        if: always()
+        run: supabase stop --no-backup || true
