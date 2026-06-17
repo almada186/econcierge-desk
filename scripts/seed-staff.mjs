@@ -1,27 +1,17 @@
 // Crea usuarios de staff de demo (auth + profile + staff_roles).
 // Uso: node scripts/seed-staff.mjs
-// Lee NEXT_PUBLIC_SUPABASE_URL y SUPABASE_SERVICE_ROLE_KEY de .env.local.
-import { readFileSync } from "node:fs";
+// Toma las claves vía loadEnv(): .env.local con fallback a process.env (CI).
 import { createClient } from "@supabase/supabase-js";
+import { loadEnv, HOTEL_ID } from "./_env.mjs";
 
-const HOTEL = "11111111-1111-1111-1111-111111111111";
+const HOTEL = HOTEL_ID;
 
-// --- cargar .env.local ---
-const env = Object.fromEntries(
-  readFileSync(new URL("../.env.local", import.meta.url), "utf8")
-    .split(/\r?\n/)
-    .filter((l) => l && !l.startsWith("#") && l.includes("="))
-    .map((l) => {
-      const i = l.indexOf("=");
-      return [l.slice(0, i).trim(), l.slice(i + 1).trim()];
-    }),
-);
+// loadEnv lee .env.local si existe y, si no, cae a process.env (entorno de CI).
+const { url, serviceKey } = loadEnv();
 
-const admin = createClient(
-  env.NEXT_PUBLIC_SUPABASE_URL,
-  env.SUPABASE_SERVICE_ROLE_KEY,
-  { auth: { persistSession: false, autoRefreshToken: false } },
-);
+const admin = createClient(url, serviceKey, {
+  auth: { persistSession: false, autoRefreshToken: false },
+});
 
 // Departamentos del hotel por nombre.
 const { data: depts } = await admin
