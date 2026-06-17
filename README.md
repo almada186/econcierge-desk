@@ -1,5 +1,7 @@
 # Econcierge Desk
 
+[![CI](https://github.com/almada186/econcierge-desk/actions/workflows/ci.yml/badge.svg)](https://github.com/almada186/econcierge-desk/actions/workflows/ci.yml)
+
 Middleware de ejecución operativa para hoteles. PWA en tiempo real que conecta al
 huésped directamente con el operario, eliminando la intermediación de jefes de equipo.
 
